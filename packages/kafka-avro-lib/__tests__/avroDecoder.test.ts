@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 
-import { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
+import { DecodeOptions, SchemaRegistry, SchemaType } from '@kafkajs/confluent-schema-registry';
 import { AvroDecoder } from '..';
 
 describe('AvroDecoder', () => {
@@ -13,6 +13,30 @@ describe('AvroDecoder', () => {
   });
 
   describe('decodeMessage', () => {
+    const payloadOptions: DecodeOptions = {
+      [SchemaType.AVRO]: { readerSchema: { type: 'record', name: 'Payload', fields: [] } },
+    };
+    const keyOptions: DecodeOptions = {
+      [SchemaType.AVRO]: { readerSchema: { type: 'record', name: 'Key', fields: [] } },
+    };
+
+    it('applies a payload reader schema without changing key decoding', async () => {
+      const decode = jest.spyOn(schemaRegistry, 'decode').mockResolvedValue({});
+      await avroDecoder.decodeMessage('encodedKey', 'encodedPayload', { payload: payloadOptions });
+
+      expect(decode).toHaveBeenNthCalledWith(1, Buffer.from('encodedKey', 'base64'));
+      expect(decode).toHaveBeenNthCalledWith(2, Buffer.from('encodedPayload', 'base64'), payloadOptions);
+    });
+
+    it('applies the key reader schema and skips the payload for tombstones', async () => {
+      const decode = jest.spyOn(schemaRegistry, 'decode').mockResolvedValue({ id: 1 });
+      const result = await avroDecoder.decodeMessage('encodedKey', null, { key: keyOptions, payload: payloadOptions });
+
+      expect(decode).toHaveBeenCalledTimes(1);
+      expect(decode).toHaveBeenCalledWith(Buffer.from('encodedKey', 'base64'), keyOptions);
+      expect(result).toEqual([{ id: 1 }, null]);
+    });
+
     it('should decode key and payload when both are provided', async () => {
       // Mock the schemaRegistry.decode method
       const mockDecode = jest.spyOn(schemaRegistry, 'decode');
