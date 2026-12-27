@@ -67,9 +67,23 @@ await avroProducer.disconnect();
 
 ## AvroDecoder
 
-Example on how to:
+By default, each message is decoded using its writer schema. To read a payload
+with a different schema, pass the registry's decode options as a third argument.
+The key and payload can use separate reader schemas.
+
+```ts
+const [key, payload] = await avroDecoder.decodeMessage(record.key, record.value, {
+    payload: { AVRO: { readerSchema: payloadReaderSchema } },
+});
+```
+
+Use `key` instead of or alongside `payload` for a key reader schema. A null or
+undefined payload still returns null without invoking the payload decoder.
+
+Example without reader schemas:
 
 ```
+import { AvroDecoder } from '@func-fun/kafka-avro-lib';
 import { SchemaRegistry } from '@kafkajs/confluent-schema-registry';
 import { Agent } from 'https';
 
@@ -85,6 +99,8 @@ const schemaRegistry = new SchemaRegistry(
         agent: agent
     }
 );
+
+const avroDecoder = new AvroDecoder(schemaRegistry);
 
 // Loop over some kafka messages (e.g. in a lambda triggered by Kafka)
 for (let idx in event.records) {
